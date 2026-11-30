@@ -1,0 +1,10 @@
+[profile.default]
+src = "src"
+out = "out"
+libs = ["lib"]
+
+# Invariant bounds kept small: the default 256 runs x depth 15 never
+# finished on this 1.5-CPU VM (killed after 8+ min at 100% CPU).
+[invariant]
+runs = 32
+depth = 10
