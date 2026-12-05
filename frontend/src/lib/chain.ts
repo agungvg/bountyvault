@@ -55,6 +55,7 @@ export interface SubmissionView {
   status: number; // 0 Pending, 1 Approved, 2 Rejected
   severity: number;
   reason: string;
+  rationaleCid: string; // set on approval, "" when none was given
 }
 
 export function shortAddr(a: string): string {
@@ -166,6 +167,7 @@ async function readVaultPrograms(vault: Address): Promise<{
       status: number;
       severity: number;
       reason: string;
+      rationaleCid: string;
     };
     submissions.push({
       vault,
@@ -178,6 +180,7 @@ async function readVaultPrograms(vault: Address): Promise<{
       status: s.status,
       severity: s.severity,
       reason: s.reason,
+      rationaleCid: s.rationaleCid,
     });
   }
   return { programs, submissions, programCount };

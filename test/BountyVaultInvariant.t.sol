@@ -71,7 +71,7 @@ contract VaultHandler is Test {
         if (p.tiers[sev] > p.locked) return; // would revert; skip
         uint256 payout = p.tiers[sev];
         vm.prank(project);
-        try vault.approveReport(sid, BountyVault.Severity(sev)) {
+        try vault.approveReport(sid, BountyVault.Severity(sev), "") {
             paid[s.programId] += payout;
             _removePending(idx);
         } catch {}

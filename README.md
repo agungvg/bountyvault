@@ -46,6 +46,18 @@ PRIVATE_KEY=$(python3 -c "import json; print(json.load(open('<keyfile>'))[0]['pr
 - First-submission-wins: the same report hash on the same program reverts.
 - Pending-submission lock: no close/refund while any submission is unreviewed.
 - v1 has no arbitrator — the project owner is the judge (stated openly).
+- The judge explains the tier: `approveReport(submissionId, severity, rationaleCid)`
+  takes an optional CID of a severity rationale (impact, why this tier, scope
+  item). `""` means none. Rejections already record a reason; approvals now can
+  too, so the reasoning behind a payout can't be rewritten after it is paid.
+  The frontend builds a small JSON record (`frontend/src/lib/rationale.ts`) and
+  gets its CID one of two ways:
+  - default: computed locally and pinned with the same route as reports;
+  - with `NEXT_PUBLIC_NIRIUM_AUDIT_URL` set (off by default, see
+    `frontend/.env.example`): Nirium Audit Trail pins it with no key or JWT in
+    the browser, free during beta, checkable at `nirium.xyz/verify`. "Private
+    until fixed" makes only its sha-256 public; the project keeps the file and
+    can publish it once the fix ships.
 - Dependency-free contracts (own minimal reentrancy guard); see M0-REPORT.md
   for the OpenZeppelin install flag note. `lib/openzeppelin-contracts/` is
   intentionally NOT in this repo (unused, flagged install — nothing imports it).
