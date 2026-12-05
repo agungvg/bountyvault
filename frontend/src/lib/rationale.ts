@@ -123,7 +123,7 @@ export async function anchorRationale(
 }
 
 export function rationaleLink(cid: string): string {
-  return NIRIUM_ENABLED ? `${NIRIUM_VERIFY}${cid}` : `https://ipfs.io/ipfs/${cid}`;
+  return NIRIUM_ENABLED ? `${NIRIUM_VERIFY}${cid}` : `https://gateway.pinata.cloud/ipfs/${cid}`;
 }
 
 export function downloadRationale(record: RationaleRecord): void {
