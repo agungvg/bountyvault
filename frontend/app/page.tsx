@@ -37,6 +37,14 @@ import {
   bytesToHex,
 } from "@/lib/crypto";
 import { fuji } from "@/lib/wagmi";
+import {
+  NIRIUM_ENABLED,
+  RATIONALE_MAX,
+  anchorRationale,
+  buildRationale,
+  downloadRationale,
+  rationaleLink,
+} from "@/lib/rationale";
 
 type View = "programs" | "create" | "review";
 
@@ -360,6 +368,10 @@ function ReviewQueue({
   const { writeContract, data: hash, isPending, error, reset } = useWriteContract();
   const [sev, setSev] = useState<Record<string, number>>({});
   const [reason, setReason] = useState<Record<string, string>>({});
+  const [rationale, setRationale] = useState<Record<string, string>>({});
+  const [keepPrivate, setKeepPrivate] = useState<Record<string, boolean>>({});
+  const [anchoring, setAnchoring] = useState<string | null>(null);
+  const [anchorNote, setAnchorNote] = useState<{ ok: boolean; text: string; cid?: string } | null>(null);
 
   const mine = programs.filter((p) => p.project.toLowerCase() === address.toLowerCase());
   const pending = submissions.filter(
@@ -436,19 +448,46 @@ function ReviewQueue({
               </select>
               <button
                 className="btn btn-mint btn-sm"
-                disabled={isPending}
-                onClick={() => {
+                disabled={isPending || anchoring !== null}
+                onClick={async () => {
                   reset();
+                  setAnchorNote(null);
+                  let rationaleCid = "";
+                  const text = (rationale[key] ?? "").trim();
+                  if (text) {
+                    setAnchoring(key);
+                    try {
+                      const record = buildRationale({
+                        chainId: fuji.id,
+                        vault: s.vault,
+                        programId: s.programId,
+                        submissionId: s.submissionId,
+                        reportHash: s.reportHash,
+                        severity: chosenSev,
+                        rationale: text,
+                      });
+                      const privateUntilFixed = NIRIUM_ENABLED && Boolean(keepPrivate[key]);
+                      const r = await anchorRationale(record, { privateUntilFixed });
+                      if (privateUntilFixed || !r.pinned) downloadRationale(record);
+                      rationaleCid = r.cid;
+                      setAnchorNote({ ok: true, text: r.note, cid: r.cid });
+                    } catch (e) {
+                      setAnchorNote({ ok: false, text: (e as Error).message });
+                      setAnchoring(null);
+                      return; // never approve with a rationale CID that failed
+                    }
+                    setAnchoring(null);
+                  }
                   writeContract({
                     address: s.vault,
                     abi: BOUNTY_VAULT_ABI,
                     functionName: "approveReport",
-                    args: [BigInt(s.submissionId), chosenSev],
+                    args: [BigInt(s.submissionId), chosenSev, rationaleCid],
                   });
                   onDone();
                 }}
               >
-                Approve & pay
+                {anchoring === key ? "Anchoring rationale…" : "Approve & pay"}
               </button>
               <input
                 className="input"
@@ -473,9 +512,44 @@ function ReviewQueue({
                 Reject
               </button>
             </div>
+            <div className="sub-actions" style={{ marginTop: 8 }}>
+              <textarea
+                className="input"
+                rows={2}
+                maxLength={RATIONALE_MAX}
+                placeholder="Severity rationale (optional): impact, why this tier, scope item"
+                aria-label="Severity rationale"
+                value={rationale[key] ?? ""}
+                onChange={(e) => setRationale({ ...rationale, [key]: e.target.value })}
+              />
+              {NIRIUM_ENABLED && (
+                <label className="small">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(keepPrivate[key])}
+                    onChange={(e) => setKeepPrivate({ ...keepPrivate, [key]: e.target.checked })}
+                  />{" "}
+                  Private until fixed (only the hash is public)
+                </label>
+              )}
+            </div>
           </div>
         );
       })}
+      {anchorNote && (
+        <div className={`notice ${anchorNote.ok ? "good" : "bad"}`}>
+          {anchorNote.ok ? "Rationale CID ready. " : "Approval not sent. "}
+          {anchorNote.text}
+          {anchorNote.cid && (
+            <>
+              {" "}
+              <a className="mono small" href={rationaleLink(anchorNote.cid)} target="_blank" rel="noreferrer">
+                {anchorNote.cid} ↗
+              </a>
+            </>
+          )}
+        </div>
+      )}
       {error && (
         <div className="notice bad">
           Transaction was not sent: {error.message.slice(0, 220)}
@@ -967,6 +1041,14 @@ function ProgramDetail({
                 <span className="mono">hash: {s.reportHash.slice(0, 18)}…{s.reportHash.slice(-8)}</span>
                 <span className="mono">IPFS CID: {s.ipfsCid}</span>
                 {s.status === 2 && s.reason && <span>Reason: {s.reason}</span>}
+                {s.status === 1 && s.rationaleCid && (
+                  <span>
+                    Severity rationale:{" "}
+                    <a className="mono" href={rationaleLink(s.rationaleCid)} target="_blank" rel="noreferrer">
+                      {s.rationaleCid} ↗
+                    </a>
+                  </span>
+                )}
               </div>
             </div>
           ))}

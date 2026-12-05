@@ -166,7 +166,7 @@ contract BountyVaultTest is Test {
         uint256 sid = _submit(pid, hunter, HASH1, CID1);
         uint256 before = hunter.balance;
         vm.prank(project);
-        vault.approveReport(sid, BountyVault.Severity.Critical);
+        vault.approveReport(sid, BountyVault.Severity.Critical, "");
         assertEq(hunter.balance, before + 1 ether);
         BountyVault.Submission memory s = vault.getSubmission(sid);
         assertEq(uint256(s.status), 1); // Approved
@@ -182,7 +182,7 @@ contract BountyVaultTest is Test {
         uint256 sid = _submit(pid, hunter, HASH1, CID1);
         uint256 before = hunter.balance;
         vm.prank(project);
-        vault.approveReport(sid, BountyVault.Severity.Low);
+        vault.approveReport(sid, BountyVault.Severity.Low, "");
         assertEq(hunter.balance, before + 0.05 ether);
         assertEq(vault.getProgram(pid).locked, 1.95 ether);
     }
@@ -196,11 +196,11 @@ contract BountyVaultTest is Test {
         uint256 s1 = _submit(pid, hunter, HASH1, CID1);
         uint256 s2 = _submit(pid, hunter2, HASH2, CID2);
         vm.prank(project);
-        vault.approveReport(s1, BountyVault.Severity.Critical);
+        vault.approveReport(s1, BountyVault.Severity.Critical, "");
         assertEq(vault.getProgram(pid).locked, 0);
         vm.prank(project);
         vm.expectRevert(abi.encodeWithSelector(BountyVault.PayoutExceedsPool.selector));
-        vault.approveReport(s2, BountyVault.Severity.Low);
+        vault.approveReport(s2, BountyVault.Severity.Low, "");
     }
 
     function test_ApproveRevertsForNonProject() public {
@@ -208,17 +208,47 @@ contract BountyVaultTest is Test {
         uint256 sid = _submit(pid, hunter, HASH1, CID1);
         vm.prank(stranger);
         vm.expectRevert(abi.encodeWithSelector(BountyVault.NotProject.selector));
-        vault.approveReport(sid, BountyVault.Severity.High);
+        vault.approveReport(sid, BountyVault.Severity.High, "");
     }
 
     function test_ApproveRevertsWhenNotPending() public {
         uint256 pid = _createLiveProgram();
         uint256 sid = _submit(pid, hunter, HASH1, CID1);
         vm.prank(project);
-        vault.approveReport(sid, BountyVault.Severity.Medium);
+        vault.approveReport(sid, BountyVault.Severity.Medium, "");
         vm.prank(project);
         vm.expectRevert(abi.encodeWithSelector(BountyVault.SubmissionNotPending.selector));
-        vault.approveReport(sid, BountyVault.Severity.Medium);
+        vault.approveReport(sid, BountyVault.Severity.Medium, "");
+    }
+
+    function test_ApproveStoresRationaleCid() public {
+        uint256 pid = _createLiveProgram();
+        uint256 sid = _submit(pid, hunter, HASH1, CID1);
+        string memory rationale = "QmRationaleSeverityHighScopeItem3abcdefghijklmnop";
+        vm.prank(project);
+        vault.approveReport(sid, BountyVault.Severity.High, rationale);
+        BountyVault.Submission memory s = vault.getSubmission(sid);
+        assertEq(s.rationaleCid, rationale);
+        assertEq(uint256(s.severity), 1);
+        assertEq(s.reason, ""); // reason stays for rejections only
+    }
+
+    function test_ApproveWithoutRationaleKeepsItEmpty() public {
+        uint256 pid = _createLiveProgram();
+        uint256 sid = _submit(pid, hunter, HASH1, CID1);
+        vm.prank(project);
+        vault.approveReport(sid, BountyVault.Severity.Medium, "");
+        assertEq(vault.getSubmission(sid).rationaleCid, "");
+    }
+
+    function test_ApproveEmitsRationaleCid() public {
+        uint256 pid = _createLiveProgram();
+        uint256 sid = _submit(pid, hunter, HASH1, CID1);
+        string memory rationale = "QmRationaleCriticalabcdefghijklmnopqrstuvwxyz0123";
+        vm.expectEmit(true, true, true, true, address(vault));
+        emit BountyVault.ReportApproved(sid, pid, hunter, 0, 1 ether, rationale);
+        vm.prank(project);
+        vault.approveReport(sid, BountyVault.Severity.Critical, rationale);
     }
 
     // ---- reject ----
@@ -277,7 +307,7 @@ contract BountyVaultTest is Test {
         uint256 pid = _createLiveProgram();
         uint256 sid = _submit(pid, hunter, HASH1, CID1);
         vm.prank(project);
-        vault.approveReport(sid, BountyVault.Severity.High); // pays 0.5
+        vault.approveReport(sid, BountyVault.Severity.High, ""); // pays 0.5
         vm.warp(block.timestamp + 31 days);
         uint256 before = project.balance;
         vm.prank(project);

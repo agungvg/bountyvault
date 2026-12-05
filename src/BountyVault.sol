@@ -63,6 +63,7 @@ contract BountyVault {
         SubmissionStatus status;
         Severity severity; // set on approval
         string reason; // set on rejection
+        string rationaleCid; // set on approval: CID of the severity rationale ("" = none given)
     }
 
     uint256 public programCount;
@@ -92,7 +93,8 @@ contract BountyVault {
         uint256 indexed programId,
         address indexed hunter,
         uint8 severity,
-        uint256 payout
+        uint256 payout,
+        string rationaleCid
     );
     event ReportRejected(
         uint256 indexed submissionId,
@@ -190,7 +192,8 @@ contract BountyVault {
             submittedAt: block.timestamp,
             status: SubmissionStatus.Pending,
             severity: Severity.Low,
-            reason: ""
+            reason: "",
+            rationaleCid: ""
         });
         p.pendingCount += 1;
 
@@ -198,7 +201,13 @@ contract BountyVault {
     }
 
     /// @notice Project approves: contract pays the fixed tier immediately.
-    function approveReport(uint256 submissionId, Severity severity) external nonReentrant {
+    /// @param rationaleCid CID of why this severity was chosen (impact, scope reference).
+    ///   Optional: "" means no rationale. Same model as scope and reports: CID on chain,
+    ///   content off chain, so the reasoning behind the tier can't be rewritten later.
+    function approveReport(uint256 submissionId, Severity severity, string calldata rationaleCid)
+        external
+        nonReentrant
+    {
         Submission storage s = _submission(submissionId);
         Program storage p = _program(s.programId);
         if (msg.sender != p.project) revert NotProject();
@@ -210,6 +219,7 @@ contract BountyVault {
 
         s.status = SubmissionStatus.Approved;
         s.severity = severity;
+        s.rationaleCid = rationaleCid;
         p.pendingCount -= 1;
         p.locked -= payout;
         p.paidOut += payout;
@@ -217,7 +227,7 @@ contract BountyVault {
         (bool ok, ) = s.hunter.call{value: payout}("");
         require(ok, "payout transfer failed");
 
-        emit ReportApproved(submissionId, s.programId, s.hunter, uint8(severity), payout);
+        emit ReportApproved(submissionId, s.programId, s.hunter, uint8(severity), payout, rationaleCid);
     }
 
     /// @notice Project rejects: funds stay in the vault, reason recorded.
